@@ -34,7 +34,7 @@ class Screen:
 
 @pytest.fixture
 def run_menu(monkeypatch):
-    def run(keys, heights, *, description=None, selected=0):
+    def run(keys, heights, *, description=None, selected=0, items=None):
         screen = Screen(keys, heights)
         curses = SimpleNamespace(
             error=type("CursesError", (Exception,), {}),
@@ -48,7 +48,8 @@ def run_menu(monkeypatch):
         monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
         monkeypatch.setattr(curses_ui, "flush_stdin", lambda: None)
         result = curses_ui.curses_radiolist(
-            "Select default model:", [f"model-{i:02}" for i in range(20)],
+            "Select default model:",
+            items if items is not None else [f"model-{i:02}" for i in range(20)],
             selected=selected, description=description, searchable=True,
         )
         return result, screen.frames
@@ -90,6 +91,17 @@ def test_search_result_stays_visible_with_long_description(run_menu):
     assert result == 19
     assert any("Search: 19" in row for row in frames[-1].values())
     assert any("model-19" in row and "\u2192" in row for row in frames[-1].values())
+
+
+def test_provider_row_clipped_in_menu(run_menu):
+    provider = (
+        "Actual Computer - hosted inference via api.actual.inc, or local offline "
+        "inference via model.base_url in config.yaml"
+    )
+    result, frames = run_menu([10], [24], items=[provider, "Other provider"])
+    assert result == 0
+    row = next(row for row in frames[0].values() if "Actual Computer" in row)
+    assert row == " → (●) " + provider[:91] + "…"
 
 
 @pytest.mark.parametrize("description", [None, "First line\nSecond line"])

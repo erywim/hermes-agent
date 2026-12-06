@@ -156,15 +156,24 @@ def _draw_title_and_hint(stdscr, title: str, hint: str, max_x: int, *, hint_row:
 
 
 def _draw_segments(stdscr, y: int, x: int, segments, max_x: int) -> None:
-    """Draw ``(text, attr)`` segments left to right from column ``x``, clipped at the edge."""
+    """Draw ``(text, attr)`` segments left to right from column ``x``; a row that does not fit
+    ends with ``…``."""
+    from hermes_cli.cli_render import _cells, _clip_cells
+    segments = list(segments)
+    last_content = max((i for i, (text, _) in enumerate(segments) if text.strip()), default=-1)
     col = x
-    for text, attr in segments:
+    for index, (text, attr) in enumerate(segments):
         remaining = max_x - 1 - col
         if remaining <= 0:
             break
-        chunk = text[:remaining]
+        text_cells = _cells(text)
+        # An exact fill is a cut when more text follows; trailing spaces do not count.
+        cut = text_cells > remaining or (text_cells == remaining and index < last_content)
+        chunk = _clip_cells(text, remaining, force=text_cells == remaining) if cut else text
         _addnstr(stdscr, y, col, chunk, remaining, attr)
-        col += len(chunk)
+        if cut:  # the ellipsis is the row's last visible cell
+            return
+        col += _cells(chunk)
 
 
 def _draw_description_line(stdscr, y: int, text: str, max_x: int) -> None:
@@ -188,8 +197,10 @@ def _draw_radio_item(
     """Draw a plain or segmented radiolist item starting at column ``x``."""
     import curses
     if isinstance(item, str):
+        from hermes_cli.cli_render import _clip_cells
         attr = _curses_style_attr(curses, None, is_cursor=is_cursor)
-        _addnstr(stdscr, y, x, item, max(0, max_x - 1 - x), attr)
+        width = max(0, max_x - 1 - x)
+        _addnstr(stdscr, y, x, _clip_cells(item, width), width, attr)
         return
     _draw_segments(
         stdscr, y, x,
@@ -200,7 +211,10 @@ def _draw_radio_item(
 def _draw_plain_row(stdscr, y: int, line: str, max_x: int, *, is_cursor: bool) -> None:
     """Draw a plain menu row, bold green when it is the cursor row."""
     import curses
-    _addnstr(stdscr, y, 0, line, max_x - 1, _curses_style_attr(curses, None, is_cursor=is_cursor))
+    from hermes_cli.cli_render import _clip_cells
+    width = max_x - 1
+    _addnstr(stdscr, y, 0, _clip_cells(line, width), width,
+             _curses_style_attr(curses, None, is_cursor=is_cursor))
 
 
 _WORD_BOUNDARY = frozenset("-_/. ")

@@ -978,9 +978,10 @@ def _cells(text: str) -> int:
     return get_cwidth(text)
 
 
-def _clip_cells(text: str, limit: int) -> str:
-    """``text`` cut to ``limit`` terminal cells, ending in ``…`` when cut."""
-    if _cells(text) <= limit:
+def _clip_cells(text: str, limit: int, *, force: bool = False) -> str:
+    """``text`` cut to ``limit`` terminal cells, ending in ``…`` when cut; *force* cuts an exact
+    fit too."""
+    if not force and _cells(text) <= limit:
         return text
     out, used = [], 0
     for ch in text:
